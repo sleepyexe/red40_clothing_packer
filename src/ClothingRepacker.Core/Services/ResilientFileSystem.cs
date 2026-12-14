@@ -9,6 +9,7 @@ public static class ResilientFileSystem
 {
     private const int DeleteAttempts = 3;
     private const int MoveAttempts = 7;
+    private const int CopyAttempts = 5;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(100);
 
     public static void DeleteFile(string path)
@@ -121,9 +122,31 @@ public static class ResilientFileSystem
             TryClearReadOnly(destinationPath);
         }
 
-        File.Copy(sourcePath, destinationPath, overwrite);
+        var delay = RetryDelay;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Copy(sourcePath, destinationPath, overwrite);
+                return;
+            }
+            // Without overwrite, a destination present on a retry is this method's own partial
+            // copy or a file that was already there: either way, retrying would mislead.
+            catch (Exception ex) when (attempt < CopyAttempts
+                                       && ex is IOException or UnauthorizedAccessException
+                                       && (overwrite || !File.Exists(destinationPath)))
+            {
+                Thread.Sleep(delay);
+                delay += delay;
+            }
+        }
     }
 
+    /// <summary>
+    /// Renames a file, retrying with a growing delay. Replacing a file fails with access-denied
+    /// while another process has either side open, which antivirus does routinely to a file that
+    /// was written moments ago.
+    /// </summary>
     public static void MoveFile(string sourcePath, string destinationPath, bool overwrite)
     {
         if (overwrite)
@@ -131,7 +154,20 @@ public static class ResilientFileSystem
             TryClearReadOnly(destinationPath);
         }
 
-        File.Move(sourcePath, destinationPath, overwrite);
+        var delay = RetryDelay;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(sourcePath, destinationPath, overwrite);
+                return;
+            }
+            catch (Exception ex) when (attempt < MoveAttempts && ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(delay);
+                delay += delay;
+            }
+        }
     }
 
     public static void WriteAllText(string path, string contents)

@@ -66,6 +66,22 @@ public class ResilientFileSystemTests
     }
 
     [Fact]
+    public void MoveFileReplacesAReadOnlyDestination()
+    {
+        var root = CreateRoot("move-over-read-only");
+        var manifest = Path.Combine(root, "backup-manifest.json");
+        var temporary = manifest + ".tmp";
+        File.WriteAllText(manifest, "{\"old\":true}");
+        File.WriteAllText(temporary, "{\"new\":true}");
+        File.SetAttributes(manifest, FileAttributes.ReadOnly);
+
+        ResilientFileSystem.MoveFile(temporary, manifest, overwrite: true);
+
+        Assert.Equal("{\"new\":true}", File.ReadAllText(manifest));
+        Assert.False(File.Exists(temporary));
+    }
+
+    [Fact]
     public void MoveDirectoryRenamesATree()
     {
         var root = CreateRoot("move-tree");

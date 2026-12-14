@@ -915,7 +915,7 @@ public sealed class RepackerService
                     throw new IOException($"Refusing to overwrite existing stream destination: {targetPath}");
                 }
 
-                File.Move(sourcePath, targetPath);
+                ResilientFileSystem.MoveFile(sourcePath, targetPath, overwrite: false);
                 entries[^1] = renameEntry with { Sha256After = ComputeSha256(targetPath), State = "applied" };
                 await WriteBackupManifestAsync(manifestPath, manifest, cancellationToken);
             }
@@ -1174,7 +1174,7 @@ public sealed class RepackerService
                 {
                 }
 
-                File.Delete(Path.Combine(path, ".run-lock"));
+                ResilientFileSystem.DeleteFile(Path.Combine(path, ".run-lock"));
                 return (path, runId);
             }
             catch (IOException) when (attempt < 19)
@@ -1570,7 +1570,7 @@ public sealed class RepackerService
             Directory.CreateDirectory(Path.GetDirectoryName(action.DestinationPath)!);
             if (!File.Exists(action.DestinationPath))
             {
-                File.Move(action.SourcePath, action.DestinationPath);
+                ResilientFileSystem.MoveFile(action.SourcePath, action.DestinationPath, overwrite: false);
             }
 
             completed++;
