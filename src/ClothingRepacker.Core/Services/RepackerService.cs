@@ -3340,11 +3340,11 @@ end, false)
         {
             if (Directory.Exists(finalRoot))
             {
-                Directory.Move(finalRoot, displacedRoot);
+                ResilientFileSystem.MoveDirectory(finalRoot, displacedRoot);
                 displaced = true;
             }
 
-            Directory.Move(stagedRoot, finalRoot);
+            ResilientFileSystem.MoveDirectory(stagedRoot, finalRoot);
             // The replacement is done at this point, so removing the displaced copy is cleanup:
             // report a failure instead of unwinding a promotion that already succeeded.
             if (displaced && !ResilientFileSystem.TryDeleteDirectory(displacedRoot, recursive: true, out var failure))
@@ -3356,11 +3356,22 @@ end, false)
                     Message: $"Replaced {finalRoot} but could not remove the previous copy at {displacedRoot} ({failure}). Delete it manually."));
             }
         }
-        catch
+        catch (Exception ex)
         {
             if (!Directory.Exists(finalRoot) && displaced && Directory.Exists(displacedRoot))
             {
-                Directory.Move(displacedRoot, finalRoot);
+                ResilientFileSystem.MoveDirectory(displacedRoot, finalRoot);
+            }
+
+            if (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new IOException(
+                    $"Could not put the new folder in place at '{finalRoot}'. {ex.Message} "
+                    + "Something is holding a file open inside one of these folders: close Explorer windows, "
+                    + "CodeWalker, and any running FiveM server pointed at them, or exclude the folder from "
+                    + "antivirus scanning, then apply again. This folder was left as it was; use Restore "
+                    + "with the backup manifest to undo the rest of the run.",
+                    ex);
             }
 
             throw;
