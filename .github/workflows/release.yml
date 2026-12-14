@@ -92,16 +92,16 @@ jobs:
           mkdir -p artifacts/release
 
           cp "$PUBLISH_ROOT/cli/linux-x64/ClothingRepacker.Cli" \
-            "artifacts/release/ClothingRepacker.Cli-linux-x64-v$VERSION"
+            "artifacts/release/ClothingRepacker-CLI-linux-x64-v$VERSION"
 
           cp "$PUBLISH_ROOT/cli/win-x64/ClothingRepacker.Cli.exe" \
-            "artifacts/release/ClothingRepacker.Cli-win-x64-v$VERSION.exe"
+            "artifacts/release/ClothingRepacker-CLI-windows-x64-v$VERSION.exe"
 
           cp "$PUBLISH_ROOT/gui/linux-x64/ClothingRepacker.Gui" \
-            "artifacts/release/ClothingRepacker.Gui-linux-x64-v$VERSION"
+            "artifacts/release/ClothingRepacker-GUI-linux-x64-v$VERSION"
 
           cp "$PUBLISH_ROOT/gui/win-x64/ClothingRepacker.Gui.exe" \
-            "artifacts/release/ClothingRepacker.Gui-win-x64-v$VERSION.exe"
+            "artifacts/release/ClothingRepacker-GUI-windows-x64-v$VERSION.exe"
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v7
