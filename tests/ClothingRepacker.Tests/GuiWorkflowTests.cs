@@ -502,6 +502,24 @@ public class GuiWorkflowTests
         Assert.Contains("latest 1.0.1", vm.VersionCheckText);
     }
 
+    [Fact]
+    public void CopyLogExposesEveryLogLineAsText()
+    {
+        var vm = CreateViewModel();
+
+        Assert.False(vm.HasLogLines);
+        Assert.Equal(string.Empty, vm.GetLogText());
+
+        vm.LogLines.Add("Analyze started.");
+        vm.LogLines.Add("Error: Access to the path is denied");
+
+        Assert.True(vm.HasLogLines);
+        Assert.Equal($"Analyze started.{Environment.NewLine}Error: Access to the path is denied", vm.GetLogText());
+
+        vm.NoteLogCopied(vm.LogLines.Count);
+        Assert.Equal("Copied 2 log lines to the clipboard.", vm.Status);
+    }
+
     private static MainWindowViewModel CreateViewModel(FakeWorkflow? workflow = null)
         => new(workflow ?? new FakeWorkflow(), new FakeSettingsStore());
 

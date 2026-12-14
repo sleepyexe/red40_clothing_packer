@@ -73,6 +73,32 @@ public partial class MainWindow : Window
     }
 
 
+    private async void CopyLog_Click(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { HasLogLines: true } vm)
+        {
+            return;
+        }
+
+        var clipboard = GetTopLevel(this)?.Clipboard;
+        if (clipboard is null)
+        {
+            await ShowMessageAsync("Copy log", "The clipboard is not available on this platform.");
+            return;
+        }
+
+        var lineCount = vm.LogLines.Count;
+        try
+        {
+            await clipboard.SetTextAsync(vm.GetLogText());
+            vm.NoteLogCopied(lineCount);
+        }
+        catch (Exception ex)
+        {
+            await ShowMessageAsync("Could not copy log", ex.Message);
+        }
+    }
+
     private void RemoveResource_Click(object? sender, RoutedEventArgs e)
         => ViewModel?.RemoveSelectedResourceFolder();
 

@@ -54,6 +54,7 @@ public sealed class MainWindowViewModel : ViewModelBase
     private YmtRepackReport? _repackReport;
     private RestoreManifestPreview? _restorePreview;
     private int _restoreManifestLoadVersion;
+    private bool _hasLogLines;
     private IReadOnlyList<string> _restoreSummaryLines = [];
     private IReadOnlyList<string> _restoreActionLines = [];
     private string _restoreSummaryText = string.Empty;
@@ -76,6 +77,16 @@ public sealed class MainWindowViewModel : ViewModelBase
         HelpCommand = new RelayCommand(RequestHelp);
         MoveResourceUpCommand = new RelayCommand(MoveSelectedResourceFolderUp, CanMoveSelectedResourceFolderUp);
         MoveResourceDownCommand = new RelayCommand(MoveSelectedResourceFolderDown, CanMoveSelectedResourceFolderDown);
+        // A build logs thousands of lines, so only the empty/non-empty flip is worth a notification.
+        LogLines.CollectionChanged += (_, _) =>
+        {
+            var hasLogLines = LogLines.Count > 0;
+            if (hasLogLines != _hasLogLines)
+            {
+                _hasLogLines = hasLogLines;
+                OnPropertyChanged(nameof(HasLogLines));
+            }
+        };
 
         _ = LoadLastProjectAsync();
         _ = CheckForUpdatesAsync();
@@ -100,6 +111,15 @@ public sealed class MainWindowViewModel : ViewModelBase
     public ObservableCollection<string> LogLines { get; } = [];
     public ObservableCollection<string> RepackReportLines { get; } = [];
     public ObservableCollection<string> ResourcePaths { get; } = [];
+
+    public bool HasLogLines => LogLines.Count > 0;
+
+    public string GetLogText() => string.Join(Environment.NewLine, LogLines);
+
+    public void NoteLogCopied(int lineCount)
+        => Status = lineCount == 1
+            ? "Copied 1 log line to the clipboard."
+            : $"Copied {lineCount} log lines to the clipboard.";
 
     public AppVersion CurrentVersion { get; }
 
