@@ -743,6 +743,42 @@ public class ApplyRestoreTests
                 new XElement("compInfos", new XAttribute("itemType", "CComponentInfo")),
                 new XElement("dlcName", "hash_00000000")));
 
+    [Fact]
+    public async Task ApplyAndRestoreSucceedWhenSourceFilesAreReadOnly()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"repacker-read-only-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        var resources = Path.Combine(root, "resources");
+        TestFixturePaths.CopyDirectory(TestFixturePaths.ResourceDirectory("gang_flags"), Path.Combine(resources, "gang_flags"));
+
+        var stream = Path.Combine(resources, "gang_flags", "stream");
+        var sourceYmt = Path.Combine(stream, "mp_f_freemode_01_mp_f_gang_flags.ymt");
+        var sourceDrawable = Path.Combine(stream, "mp_f_freemode_01_mp_f_gang_flags^decl_000_u.ydd");
+        await File.WriteAllTextAsync(sourceDrawable, "drawable");
+
+        // Resource files unpacked from an archive or copied out of a game install commonly carry
+        // the read-only attribute, which used to fail apply with "Access to the path is denied".
+        foreach (var file in Directory.GetFiles(resources, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, File.GetAttributes(file) | FileAttributes.ReadOnly);
+        }
+
+        var service = new RepackerService(new CompositeYmtCodec(new XmlPassthroughYmtCodec(), new CodeWalkerYmtCodec()));
+        var analyze = await service.AnalyzeAsync(resources, "zz_merged_clothing_meta", new MergePlanSettings());
+
+        var backupRoot = Path.Combine(root, "backups");
+        var entries = await service.ApplyAsync(analyze.Plan, backupRoot);
+
+        Assert.False(File.Exists(sourceYmt));
+        Assert.Contains(entries, entry => entry.Kind == "old-ymt");
+
+        var manifest = Directory.GetFiles(backupRoot, "backup-manifest.json", SearchOption.AllDirectories).Single();
+        await service.RestoreAsync(manifest);
+
+        Assert.True(File.Exists(sourceYmt));
+        Assert.True(File.Exists(sourceDrawable));
+    }
+
     private static XDocument BuildMinimalCreatureMetadataXml()
         => new(
             new XElement("CCreatureMetaData",

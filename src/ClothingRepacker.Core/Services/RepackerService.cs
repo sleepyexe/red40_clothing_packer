@@ -623,12 +623,12 @@ public sealed class RepackerService
             if (Directory.Exists(stagedTargetRoot))
             {
                 WriteOwnershipMarker(stagedTargetRoot);
-                ReplaceOwnedDirectory(stagedTargetRoot, finalTargetRoot);
+                ReplaceOwnedDirectory(stagedTargetRoot, finalTargetRoot, progress, "build");
             }
             else if (Directory.Exists(finalTargetRoot))
             {
                 EnsureOwnedDirectory(finalTargetRoot);
-                Directory.Delete(finalTargetRoot, recursive: true);
+                ResilientFileSystem.DeleteDirectory(finalTargetRoot, recursive: true);
             }
 
             var finalWrittenFiles = writtenFiles
@@ -648,7 +648,7 @@ public sealed class RepackerService
         }
         finally
         {
-            DeleteStagingRoot(stagingRoot);
+            DeleteStagingRoot(stagingRoot, progress, "build");
         }
     }
 
@@ -739,6 +739,7 @@ public sealed class RepackerService
 
             var xml = await _codec.DecodeToXmlAsync(ymtPath, cancellationToken);
             Directory.CreateDirectory(Path.GetDirectoryName(xmlPath)!);
+            ResilientFileSystem.PrepareForWrite(xmlPath);
             xml.Save(xmlPath);
             writtenFiles.Add(xmlPath);
 
@@ -864,14 +865,14 @@ public sealed class RepackerService
                         var copyEntry = new BackupEntry("generated-resource", destinationRoot, null, destinationRoot, string.Empty, ownershipHash, DateTimeOffset.UtcNow, "planned");
                         entries.Add(copyEntry);
                         await WriteBackupManifestAsync(manifestPath, manifest, cancellationToken);
-                        ReplaceOwnedDirectory(stagedDestination, destinationRoot);
+                        ReplaceOwnedDirectory(stagedDestination, destinationRoot, progress, "apply");
                         entries[^1] = copyEntry with { State = "applied" };
                         await WriteBackupManifestAsync(manifestPath, manifest, cancellationToken);
                         mappings.Add(new ResourceRootMapping(sourceRoot, destinationRoot));
                     }
                     finally
                     {
-                        DeleteStagingRoot(stagedDestination);
+                        DeleteStagingRoot(stagedDestination, progress, "apply");
                     }
                 }
 
@@ -934,7 +935,7 @@ public sealed class RepackerService
 
                 if (pathMap.HasMappings)
                 {
-                    File.Delete(sourcePath);
+                    ResilientFileSystem.DeleteFile(sourcePath);
                 }
                 else
                 {
@@ -942,11 +943,11 @@ public sealed class RepackerService
                     var backupPath = GetBackupDestination(backupDir, sourceRoot, sourcePath);
                     var beforeHash = ComputeSha256(sourcePath);
                     Directory.CreateDirectory(Path.GetDirectoryName(backupPath)!);
-                    File.Copy(sourcePath, backupPath, overwrite: false);
+                    ResilientFileSystem.CopyFile(sourcePath, backupPath, overwrite: false);
                     var backupEntry = new BackupEntry("old-ymt", sourcePath, backupPath, null, beforeHash, ComputeSha256(backupPath), DateTimeOffset.UtcNow, "planned");
                     entries.Add(backupEntry);
                     await WriteBackupManifestAsync(manifestPath, manifest, cancellationToken);
-                    File.Delete(sourcePath);
+                    ResilientFileSystem.DeleteFile(sourcePath);
                     entries[^1] = backupEntry with { State = "applied" };
                     await WriteBackupManifestAsync(manifestPath, manifest, cancellationToken);
                 }
@@ -963,7 +964,7 @@ public sealed class RepackerService
 
                 if (pathMap.HasMappings)
                 {
-                    File.Delete(sourcePath);
+                    ResilientFileSystem.DeleteFile(sourcePath);
                     continue;
                 }
 
@@ -971,11 +972,11 @@ public sealed class RepackerService
                 var backupPath = GetBackupDestination(backupDir, sourceRoot, sourcePath);
                 var beforeHash = ComputeSha256(sourcePath);
                 Directory.CreateDirectory(Path.GetDirectoryName(backupPath)!);
-                File.Copy(sourcePath, backupPath, overwrite: false);
+                ResilientFileSystem.CopyFile(sourcePath, backupPath, overwrite: false);
                 var backupEntry = new BackupEntry("broken-creature-metadata", sourcePath, backupPath, null, beforeHash, ComputeSha256(backupPath), DateTimeOffset.UtcNow, "planned");
                 entries.Add(backupEntry);
                 await WriteBackupManifestAsync(manifestPath, manifest, cancellationToken);
-                File.Delete(sourcePath);
+                ResilientFileSystem.DeleteFile(sourcePath);
                 entries[^1] = backupEntry with { State = "applied" };
                 await WriteBackupManifestAsync(manifestPath, manifest, cancellationToken);
             }
@@ -991,7 +992,7 @@ public sealed class RepackerService
 
                 if (pathMap.HasMappings)
                 {
-                    File.Delete(sourcePath);
+                    ResilientFileSystem.DeleteFile(sourcePath);
                     continue;
                 }
 
@@ -999,11 +1000,11 @@ public sealed class RepackerService
                 var backupPath = GetBackupDestination(backupDir, sourceRoot, sourcePath);
                 var beforeHash = ComputeSha256(sourcePath);
                 Directory.CreateDirectory(Path.GetDirectoryName(backupPath)!);
-                File.Copy(sourcePath, backupPath, overwrite: false);
+                ResilientFileSystem.CopyFile(sourcePath, backupPath, overwrite: false);
                 var backupEntry = new BackupEntry("source-alternate-metadata", sourcePath, backupPath, null, beforeHash, ComputeSha256(backupPath), DateTimeOffset.UtcNow, "planned");
                 entries.Add(backupEntry);
                 await WriteBackupManifestAsync(manifestPath, manifest, cancellationToken);
-                File.Delete(sourcePath);
+                ResilientFileSystem.DeleteFile(sourcePath);
                 entries[^1] = backupEntry with { State = "applied" };
                 await WriteBackupManifestAsync(manifestPath, manifest, cancellationToken);
             }
@@ -1035,13 +1036,13 @@ public sealed class RepackerService
                     var generatedEntry = new BackupEntry("generated-resource", generatedRoot, null, generatedRoot, string.Empty, ownershipHash, DateTimeOffset.UtcNow, "planned");
                     entries.Add(generatedEntry);
                     await WriteBackupManifestAsync(manifestPath, manifest, cancellationToken);
-                    ReplaceOwnedDirectory(stagedReplacement, generatedRoot);
+                    ReplaceOwnedDirectory(stagedReplacement, generatedRoot, progress, "apply");
                     entries[^1] = generatedEntry with { State = "applied" };
                     await WriteBackupManifestAsync(manifestPath, manifest, cancellationToken);
                 }
                 finally
                 {
-                    DeleteStagingRoot(stagedReplacement);
+                    DeleteStagingRoot(stagedReplacement, progress, "apply");
                 }
             }
 
@@ -1061,7 +1062,7 @@ public sealed class RepackerService
         }
         finally
         {
-            DeleteStagingRoot(stagingRoot);
+            DeleteStagingRoot(stagingRoot, progress, "apply");
         }
     }
 
@@ -1074,13 +1075,13 @@ public sealed class RepackerService
                 temporaryPath,
                 JsonSerializer.Serialize(manifest, _jsonOptions),
                 cancellationToken);
-            File.Move(temporaryPath, manifestPath, overwrite: true);
+            ResilientFileSystem.MoveFile(temporaryPath, manifestPath, overwrite: true);
         }
         finally
         {
             if (File.Exists(temporaryPath))
             {
-                File.Delete(temporaryPath);
+                ResilientFileSystem.TryDeleteFile(temporaryPath);
             }
         }
     }
@@ -1216,7 +1217,7 @@ public sealed class RepackerService
                      .Where(path => IsOverlayArtifact(path))
                      .ToList())
         {
-            File.Delete(file);
+            ResilientFileSystem.DeleteFile(file);
         }
     }
     private static bool IsOverlayArtifact(string path)
@@ -1239,7 +1240,7 @@ public sealed class RepackerService
         var mutation = GetManifestSanitization(resourceRoot, plan);
         if (mutation is not null)
         {
-            File.WriteAllText(mutation.Path, mutation.UpdatedText);
+            ResilientFileSystem.WriteAllText(mutation.Path, mutation.UpdatedText);
         }
     }
 
@@ -1260,7 +1261,7 @@ public sealed class RepackerService
         var beforeHash = ComputeSha256(mutation.Path);
         var backupPath = GetBackupDestination(backupDir, resourceRoot, mutation.Path);
         Directory.CreateDirectory(Path.GetDirectoryName(backupPath)!);
-        File.Copy(mutation.Path, backupPath, overwrite: false);
+        ResilientFileSystem.CopyFile(mutation.Path, backupPath, overwrite: false);
         if (!ComputeSha256(backupPath).Equals(beforeHash, StringComparison.OrdinalIgnoreCase))
         {
             throw new IOException($"Manifest backup hash mismatch: {backupPath}");
@@ -1278,7 +1279,7 @@ public sealed class RepackerService
             "planned");
         manifest.Entries.Add(entry);
         await WriteBackupManifestAsync(manifestPath, manifest, cancellationToken);
-        File.WriteAllText(mutation.Path, mutation.UpdatedText);
+        ResilientFileSystem.WriteAllText(mutation.Path, mutation.UpdatedText);
         if (!ComputeSha256(mutation.Path).Equals(afterHash, StringComparison.OrdinalIgnoreCase))
         {
             throw new IOException($"Manifest write hash mismatch: {mutation.Path}");
@@ -1518,7 +1519,7 @@ public sealed class RepackerService
             cancellationToken.ThrowIfCancellationRequested();
             if (action.DestinationPath is not null && Directory.Exists(action.DestinationPath))
             {
-                Directory.Delete(action.DestinationPath, recursive: true);
+                ResilientFileSystem.DeleteDirectory(action.DestinationPath, recursive: true);
             }
 
             completed++;
@@ -1547,7 +1548,7 @@ public sealed class RepackerService
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(action.DestinationPath)!);
-            File.Copy(action.SourcePath, action.DestinationPath, overwrite: true);
+            ResilientFileSystem.CopyFile(action.SourcePath, action.DestinationPath, overwrite: true);
             completed++;
             progress?.Report(new OperationProgress(
                 "restore",
@@ -3289,11 +3290,20 @@ end, false)
         throw new IOException($"Could not create a unique {operation} staging directory.");
     }
 
-    private static void DeleteStagingRoot(string path)
+    private static void DeleteStagingRoot(
+        string path,
+        IProgress<OperationProgress>? progress = null,
+        string operation = "cleanup")
     {
-        if (Directory.Exists(path))
+        // Cleanup runs in a finally block: a failure here must not replace the outcome of the
+        // operation that owns it.
+        if (!ResilientFileSystem.TryDeleteDirectory(path, recursive: true, out var failure))
         {
-            Directory.Delete(path, recursive: true);
+            progress?.Report(new OperationProgress(
+                operation,
+                "staging-cleanup-failed",
+                Path: path,
+                Message: $"Could not remove the staging folder {path} ({failure}). Delete it manually if it remains."));
         }
     }
 
@@ -3301,7 +3311,7 @@ end, false)
     private static void WriteOwnershipMarker(string resourceRoot, string markerValue = "clothing-repacker")
     {
         Directory.CreateDirectory(resourceRoot);
-        File.WriteAllText(Path.Combine(resourceRoot, OwnershipMarkerFileName), markerValue);
+        ResilientFileSystem.WriteAllText(Path.Combine(resourceRoot, OwnershipMarkerFileName), markerValue);
     }
 
     private static void EnsureOwnedDirectory(string resourceRoot)
@@ -3312,7 +3322,11 @@ end, false)
         }
     }
 
-    private static void ReplaceOwnedDirectory(string stagedRoot, string finalRoot)
+    private static void ReplaceOwnedDirectory(
+        string stagedRoot,
+        string finalRoot,
+        IProgress<OperationProgress>? progress = null,
+        string operation = "cleanup")
     {
         if (Directory.Exists(finalRoot))
         {
@@ -3331,9 +3345,15 @@ end, false)
             }
 
             Directory.Move(stagedRoot, finalRoot);
-            if (displaced)
+            // The replacement is done at this point, so removing the displaced copy is cleanup:
+            // report a failure instead of unwinding a promotion that already succeeded.
+            if (displaced && !ResilientFileSystem.TryDeleteDirectory(displacedRoot, recursive: true, out var failure))
             {
-                Directory.Delete(displacedRoot, recursive: true);
+                progress?.Report(new OperationProgress(
+                    operation,
+                    "replaced-folder-cleanup-failed",
+                    Path: displacedRoot,
+                    Message: $"Replaced {finalRoot} but could not remove the previous copy at {displacedRoot} ({failure}). Delete it manually."));
             }
         }
         catch
@@ -3468,7 +3488,7 @@ end, false)
                 ? Path.Combine(fullDestination, renamedRelative)
                 : Path.Combine(fullDestination, relativePath);
             Directory.CreateDirectory(Path.GetDirectoryName(destinationFile)!);
-            File.Copy(file, destinationFile, overwrite: true);
+            ResilientFileSystem.CopyFile(file, destinationFile, overwrite: true);
             progress?.Report(new OperationProgress(
                 operation,
                 stage,
