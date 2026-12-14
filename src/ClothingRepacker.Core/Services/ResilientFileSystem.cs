@@ -8,6 +8,7 @@ namespace ClothingRepacker.Core.Services;
 public static class ResilientFileSystem
 {
     private const int DeleteAttempts = 3;
+    private const int MoveAttempts = 7;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(100);
 
     public static void DeleteFile(string path)
@@ -90,6 +91,29 @@ public static class ResilientFileSystem
         }
     }
 
+    /// <summary>
+    /// Renames a directory, retrying with a growing delay. A rename fails with access-denied while
+    /// any process holds a handle to a file inside the tree, which is routine in the moments after
+    /// thousands of files have been written: antivirus and the search indexer are still reading them.
+    /// </summary>
+    public static void MoveDirectory(string sourcePath, string destinationPath)
+    {
+        var delay = RetryDelay;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(sourcePath, destinationPath);
+                return;
+            }
+            catch (Exception ex) when (attempt < MoveAttempts && ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(delay);
+                delay += delay;
+            }
+        }
+    }
+
     public static void CopyFile(string sourcePath, string destinationPath, bool overwrite)
     {
         if (overwrite)
@@ -98,10 +122,6 @@ public static class ResilientFileSystem
         }
 
         File.Copy(sourcePath, destinationPath, overwrite);
-
-        // Copies inherit read-only from the source, which would later block replacing or
-        // deleting staged content.
-        TryClearReadOnly(destinationPath);
     }
 
     public static void MoveFile(string sourcePath, string destinationPath, bool overwrite)
