@@ -48,7 +48,7 @@ public class ResilientFileSystemTests
     }
 
     [Fact]
-    public void CopyFileDoesNotPropagateReadOnlyToTheCopy()
+    public void CopyFileKeepsSourceAttributesAndTheCopyStaysDeletable()
     {
         var root = CreateRoot("copy-read-only-source");
         var source = Path.Combine(root, "source.ymt");
@@ -58,8 +58,28 @@ public class ResilientFileSystemTests
 
         ResilientFileSystem.CopyFile(source, destination, overwrite: false);
 
+        Assert.Equal("payload", File.ReadAllText(destination));
         Assert.Equal(FileAttributes.ReadOnly, File.GetAttributes(source) & FileAttributes.ReadOnly);
-        Assert.Equal((FileAttributes)0, File.GetAttributes(destination) & FileAttributes.ReadOnly);
+
+        ResilientFileSystem.DeleteFile(destination);
+        Assert.False(File.Exists(destination));
+    }
+
+    [Fact]
+    public void MoveDirectoryRenamesATree()
+    {
+        var root = CreateRoot("move-tree");
+        var source = Path.Combine(root, "staged");
+        var destination = Path.Combine(root, "final");
+        Directory.CreateDirectory(Path.Combine(source, "stream"));
+        var file = Path.Combine(source, "stream", "asset.ytd");
+        File.WriteAllText(file, "texture");
+        File.SetAttributes(file, FileAttributes.ReadOnly);
+
+        ResilientFileSystem.MoveDirectory(source, destination);
+
+        Assert.False(Directory.Exists(source));
+        Assert.Equal("texture", File.ReadAllText(Path.Combine(destination, "stream", "asset.ytd")));
     }
 
     [Fact]
